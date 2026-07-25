@@ -22,10 +22,9 @@ internal sealed class UpdateCategory : IEndpoint
            .WithSummary("Rename or re-parent a category")
            .WithDescription(
                "Renames or re-parents a leaf category (admin-only). Both newName and " +
-               "newParentCategoryId are optional - supply either or both. isAdmin must be true " +
-               "or the request is rejected as forbidden.")
+               "newParentCategoryId are optional - supply either or both. Requires the Admin role.")
            .WithTags(Tags.CATEGORIES)
-           .AllowAnonymous()
+           .RequireAuthorization("AdminOnly")
            .AddOpenApiOperationTransformer(static (operation, _, _) =>
            {
                if (operation.RequestBody is OpenApiRequestBody { Content: not null } requestBody &&
@@ -33,7 +32,6 @@ internal sealed class UpdateCategory : IEndpoint
                {
                    mediaType.Example = new JsonObject
                    {
-                       ["isAdmin"] = true,
                        ["newName"] = "Mini Excavators",
                        ["newParentCategoryId"] = "8c1f0b8a-2b3e-4c9a-9f0a-1a2b3c4d5e6f"
                    };
@@ -51,16 +49,20 @@ internal sealed class UpdateCategory : IEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken = default)
     {
-        UpdateCategoryRequest request = new(id, body.IsAdmin, body.NewName, body.NewParentCategoryId);
+        // IsAdmin is always true here - the "AdminOnly" policy already rejected non-admins
+        // before this delegate runs.
+        UpdateCategoryRequest request = new(id, IsAdmin: true, body.NewName, body.NewParentCategoryId);
 
         var result = await handler.HandleAsync(request, cancellationToken);
 
         return result.ToResult(httpContext);
     }
 
-    /// <summary>Request body for <see cref="UpdateCategory"/>: an admin-privilege assertion and the optional new name/parent.</summary>
+    /// <summary>
+    /// Request body for <see cref="UpdateCategory"/>: the optional new name/parent. Admin
+    /// privilege is enforced by the route's policy, not asserted in the body.
+    /// </summary>
     private sealed record UpdateCategoryBody(
-        bool IsAdmin,
         string? NewName,
         Guid? NewParentCategoryId
     );

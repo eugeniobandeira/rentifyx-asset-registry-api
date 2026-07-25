@@ -24,11 +24,11 @@ internal sealed class AdminReviewAsset : IEndpoint
            .WithDescription(
                "Admin override for a PendingModeration asset: approve or reject. The asset must " +
                "currently be in PendingModeration status - calling this on a Draft, Active, " +
-               "Suspended, or Archived asset fails. isAdmin must be true or the request is " +
-               "rejected as forbidden. approve=true transitions the asset to Active; " +
+               "Suspended, or Archived asset fails. Requires the Admin role. " +
+               "approve=true transitions the asset to Active; " +
                "approve=false transitions it back to Draft and reason should explain why.")
            .WithTags(Tags.ASSETS)
-           .AllowAnonymous()
+           .RequireAuthorization("AdminOnly")
            .AddOpenApiOperationTransformer(static (operation, _, _) =>
            {
                if (operation.RequestBody is OpenApiRequestBody { Content: not null } requestBody &&
@@ -37,7 +37,6 @@ internal sealed class AdminReviewAsset : IEndpoint
                    mediaType.Example = new JsonObject
                    {
                        ["approve"] = true,
-                       ["isAdmin"] = true,
                        ["reason"] = "Meets listing guidelines; photos are clear and description accurate."
                    };
                }
@@ -54,7 +53,9 @@ internal sealed class AdminReviewAsset : IEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken = default)
     {
-        AdminReviewAssetRequest request = new(id, body.Approve, body.IsAdmin, body.Reason);
+        // IsAdmin is always true here - the "AdminOnly" policy already rejected non-admins
+        // before this delegate runs.
+        AdminReviewAssetRequest request = new(id, body.Approve, IsAdmin: true, body.Reason);
 
         var result = await handler.HandleAsync(request, cancellationToken);
 
@@ -62,12 +63,12 @@ internal sealed class AdminReviewAsset : IEndpoint
     }
 
     /// <summary>
-    /// Request body for <see cref="AdminReviewAsset"/>: the approve/reject verdict, an
-    /// admin-privilege assertion, and an optional human-readable reason.
+    /// Request body for <see cref="AdminReviewAsset"/>: the approve/reject verdict and an
+    /// optional human-readable reason. Admin privilege is enforced by the route's policy, not
+    /// asserted in the body.
     /// </summary>
     private sealed record AdminReviewAssetBody(
         bool Approve,
-        bool IsAdmin,
         string? Reason = null
     );
 }

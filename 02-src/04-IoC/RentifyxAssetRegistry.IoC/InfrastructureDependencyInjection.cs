@@ -120,7 +120,11 @@ internal static class InfrastructureDependencyInjection
                     ValidIssuer = configuration[ConfigurationKeys.JwtIssuer],
                     ValidAudience = configuration[ConfigurationKeys.JwtAudience],
                     ValidateLifetime = true,
-                    ClockSkew = TimeSpan.Zero
+                    ClockSkew = TimeSpan.Zero,
+                    // identity-api's TokenService issues the role claim as the bare "role" type,
+                    // not ClaimTypes.Role - without this, IsInRole/RequireRole silently always
+                    // return false instead of throwing, so it must be set explicitly.
+                    RoleClaimType = "role"
                 };
 
                 if (!string.IsNullOrWhiteSpace(pem))
@@ -133,6 +137,7 @@ internal static class InfrastructureDependencyInjection
                 options.TokenValidationParameters = parameters;
             });
 
-        services.AddAuthorization();
+        services.AddAuthorizationBuilder()
+            .AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
     }
 }

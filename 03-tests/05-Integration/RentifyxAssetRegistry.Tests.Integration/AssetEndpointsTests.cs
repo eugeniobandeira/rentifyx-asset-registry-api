@@ -2,8 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
 using RentifyxAssetRegistry.Application.Features.Assets;
-using RentifyxAssetRegistry.Application.Features.Assets.Handlers.Create.Request;
 using RentifyxAssetRegistry.Domain.Enums;
+using RentifyxAssetRegistry.Tests.Integration.Extensions;
 using Xunit;
 
 namespace RentifyxAssetRegistry.Tests.Integration;
@@ -19,17 +19,19 @@ public sealed class AssetEndpointsTests : IClassFixture<CustomWebApplicationFact
         _client = factory.CreateClient();
     }
 
-    private static CreateAssetRequest BuildCreateRequest(Guid ownerId) => new(
-        ownerId,
-        "Excavator CAT 320",
-        "Heavy duty excavator available for rent.",
-        1000m,
-        Guid.NewGuid(),
-        Guid.NewGuid().ToString());
+    private static object BuildCreateBody() => new
+    {
+        Title = "Excavator CAT 320",
+        Description = "Heavy duty excavator available for rent.",
+        Price = 1000m,
+        CategoryId = Guid.NewGuid(),
+        IdempotencyKey = Guid.NewGuid().ToString()
+    };
 
     private async Task<CreateAssetResponse> CreateAssetAsync(Guid ownerId)
     {
-        HttpResponseMessage response = await _client.PostAsJsonAsync("/api/v1/assets", BuildCreateRequest(ownerId));
+        HttpResponseMessage response = await _client.WithTestAuth(ownerId)
+            .PostAsJsonAsync("/api/v1/assets", BuildCreateBody());
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<CreateAssetResponse>())!;
     }
@@ -37,7 +39,8 @@ public sealed class AssetEndpointsTests : IClassFixture<CustomWebApplicationFact
     [Fact]
     public async Task CreateAsset_ValidRequest_Returns201WithLocation()
     {
-        HttpResponseMessage response = await _client.PostAsJsonAsync("/api/v1/assets", BuildCreateRequest(Guid.NewGuid()));
+        HttpResponseMessage response = await _client.WithTestAuth(Guid.NewGuid())
+            .PostAsJsonAsync("/api/v1/assets", BuildCreateBody());
 
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         response.Headers.Location.Should().NotBeNull();
@@ -47,12 +50,21 @@ public sealed class AssetEndpointsTests : IClassFixture<CustomWebApplicationFact
     }
 
     [Fact]
+    public async Task CreateAsset_NoToken_Returns401()
+    {
+        HttpResponseMessage response = await _client.PostAsJsonAsync("/api/v1/assets", BuildCreateBody());
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task CreateAsset_SuspendedOwner_Returns403()
     {
         Guid ownerId = Guid.NewGuid();
         _factory.OwnerStatusValidator.MarkSuspended(ownerId);
 
-        HttpResponseMessage response = await _client.PostAsJsonAsync("/api/v1/assets", BuildCreateRequest(ownerId));
+        HttpResponseMessage response = await _client.WithTestAuth(ownerId)
+            .PostAsJsonAsync("/api/v1/assets", BuildCreateBody());
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
@@ -62,7 +74,6 @@ public sealed class AssetEndpointsTests : IClassFixture<CustomWebApplicationFact
     {
         var invalidRequest = new
         {
-            OwnerId = Guid.NewGuid(),
             Title = "",
             Description = "Heavy duty excavator available for rent.",
             Price = 1000m,
@@ -70,7 +81,8 @@ public sealed class AssetEndpointsTests : IClassFixture<CustomWebApplicationFact
             IdempotencyKey = Guid.NewGuid().ToString()
         };
 
-        HttpResponseMessage response = await _client.PostAsJsonAsync("/api/v1/assets", invalidRequest);
+        HttpResponseMessage response = await _client.WithTestAuth(Guid.NewGuid())
+            .PostAsJsonAsync("/api/v1/assets", invalidRequest);
 
         response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
     }
@@ -78,9 +90,11 @@ public sealed class AssetEndpointsTests : IClassFixture<CustomWebApplicationFact
     [Fact]
     public async Task GetAssetById_ExistingAsset_Returns200()
     {
-        CreateAssetResponse created = await CreateAssetAsync(Guid.NewGuid());
+        Guid ownerId = Guid.NewGuid();
+        CreateAssetResponse created = await CreateAssetAsync(ownerId);
 
-        HttpResponseMessage response = await _client.GetAsync($"/api/v1/assets/{created.AssetId}");
+        HttpResponseMessage response = await _client.WithTestAuth(ownerId)
+            .GetAsync($"/api/v1/assets/{created.AssetId}");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         GetAssetByIdResponse? body = await response.Content.ReadFromJsonAsync<GetAssetByIdResponse>();
@@ -88,9 +102,32 @@ public sealed class AssetEndpointsTests : IClassFixture<CustomWebApplicationFact
     }
 
     [Fact]
+    public async Task GetAssetById_DraftAsset_OtherCaller_Returns403()
+    {
+        CreateAssetResponse created = await CreateAssetAsync(Guid.NewGuid());
+
+        HttpResponseMessage response = await _client.WithTestAuth(Guid.NewGuid())
+            .GetAsync($"/api/v1/assets/{created.AssetId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task GetAssetById_DraftAsset_Admin_Returns200()
+    {
+        CreateAssetResponse created = await CreateAssetAsync(Guid.NewGuid());
+
+        HttpResponseMessage response = await _client.WithTestAuth(Guid.NewGuid(), "Admin")
+            .GetAsync($"/api/v1/assets/{created.AssetId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task GetAssetById_MissingAsset_Returns404()
     {
-        HttpResponseMessage response = await _client.GetAsync($"/api/v1/assets/{Guid.NewGuid()}");
+        HttpResponseMessage response = await _client.WithTestAuth(Guid.NewGuid())
+            .GetAsync($"/api/v1/assets/{Guid.NewGuid()}");
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -101,9 +138,10 @@ public sealed class AssetEndpointsTests : IClassFixture<CustomWebApplicationFact
         Guid ownerId = Guid.NewGuid();
         CreateAssetResponse created = await CreateAssetAsync(ownerId);
 
-        var body = new { OwnerId = ownerId, MimeType = "image/png", SizeBytes = 1024L };
+        var body = new { MimeType = "image/png", SizeBytes = 1024L };
 
-        HttpResponseMessage response = await _client.PostAsJsonAsync($"/api/v1/assets/{created.AssetId}/media/upload-request", body);
+        HttpResponseMessage response = await _client.WithTestAuth(ownerId)
+            .PostAsJsonAsync($"/api/v1/assets/{created.AssetId}/media/upload-request", body);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         RequestMediaUploadResponse? result = await response.Content.ReadFromJsonAsync<RequestMediaUploadResponse>();
@@ -116,12 +154,14 @@ public sealed class AssetEndpointsTests : IClassFixture<CustomWebApplicationFact
         Guid ownerId = Guid.NewGuid();
         CreateAssetResponse created = await CreateAssetAsync(ownerId);
 
-        var uploadBody = new { OwnerId = ownerId, MimeType = "image/png", SizeBytes = 1024L };
-        HttpResponseMessage uploadResponse = await _client.PostAsJsonAsync($"/api/v1/assets/{created.AssetId}/media/upload-request", uploadBody);
+        var uploadBody = new { MimeType = "image/png", SizeBytes = 1024L };
+        HttpResponseMessage uploadResponse = await _client.WithTestAuth(ownerId)
+            .PostAsJsonAsync($"/api/v1/assets/{created.AssetId}/media/upload-request", uploadBody);
         RequestMediaUploadResponse uploadResult = (await uploadResponse.Content.ReadFromJsonAsync<RequestMediaUploadResponse>())!;
 
-        var confirmBody = new { OwnerId = ownerId, S3Key = uploadResult.S3Key, MimeType = "image/png", SizeBytes = 1024L };
-        HttpResponseMessage response = await _client.PostAsJsonAsync($"/api/v1/assets/{created.AssetId}/media/confirm", confirmBody);
+        var confirmBody = new { S3Key = uploadResult.S3Key, MimeType = "image/png", SizeBytes = 1024L };
+        HttpResponseMessage response = await _client.WithTestAuth(ownerId)
+            .PostAsJsonAsync($"/api/v1/assets/{created.AssetId}/media/confirm", confirmBody);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
@@ -132,12 +172,12 @@ public sealed class AssetEndpointsTests : IClassFixture<CustomWebApplicationFact
         Guid ownerId = Guid.NewGuid();
         CreateAssetResponse created = await CreateAssetAsync(ownerId);
 
-        HttpResponseMessage submitResponse = await _client.PostAsJsonAsync(
-            $"/api/v1/assets/{created.AssetId}/submit-for-moderation", new { OwnerId = ownerId });
+        HttpResponseMessage submitResponse = await _client.WithTestAuth(ownerId)
+            .PostAsJsonAsync($"/api/v1/assets/{created.AssetId}/submit-for-moderation", (object?)null);
         submitResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        HttpResponseMessage reviewResponse = await _client.PostAsJsonAsync(
-            $"/api/v1/assets/{created.AssetId}/admin-review", new { Approve = true, IsAdmin = true, Reason = (string?)null });
+        HttpResponseMessage reviewResponse = await _client.WithTestAuth(Guid.NewGuid(), "Admin")
+            .PostAsJsonAsync($"/api/v1/assets/{created.AssetId}/admin-review", new { Approve = true, Reason = (string?)null });
         reviewResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         AssetModerationResponse? reviewBody = await reviewResponse.Content.ReadFromJsonAsync<AssetModerationResponse>();
         reviewBody!.Status.Should().Be(AssetStatus.Active);
@@ -146,5 +186,17 @@ public sealed class AssetEndpointsTests : IClassFixture<CustomWebApplicationFact
         searchResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         SearchAssetsResponse? searchBody = await searchResponse.Content.ReadFromJsonAsync<SearchAssetsResponse>();
         searchBody!.Items.Should().Contain(i => i.Id == created.AssetId);
+    }
+
+    [Fact]
+    public async Task AdminReviewAsset_NonAdminToken_Returns403()
+    {
+        Guid ownerId = Guid.NewGuid();
+        CreateAssetResponse created = await CreateAssetAsync(ownerId);
+
+        HttpResponseMessage response = await _client.WithTestAuth(ownerId)
+            .PostAsJsonAsync($"/api/v1/assets/{created.AssetId}/admin-review", new { Approve = true, Reason = (string?)null });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }

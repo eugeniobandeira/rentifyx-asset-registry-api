@@ -1,5 +1,3 @@
-using System.Text.Json.Nodes;
-using Microsoft.OpenApi;
 using RentifyxAssetRegistry.Api.Abstract;
 using RentifyxAssetRegistry.Api.Extensions;
 using RentifyxAssetRegistry.Application.Common.Handler;
@@ -25,37 +23,23 @@ internal sealed class SubmitForModeration : IEndpoint
                "it, and it must currently be in Draft status; the asset transitions to " +
                "PendingModeration on success.")
            .WithTags(Tags.ASSETS)
-           .AllowAnonymous()
-           .AddOpenApiOperationTransformer(static (operation, _, _) =>
-           {
-               if (operation.RequestBody is OpenApiRequestBody { Content: not null } requestBody &&
-                   requestBody.Content.TryGetValue("application/json", out var mediaType))
-               {
-                   mediaType.Example = new JsonObject
-                   {
-                       ["ownerId"] = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
-                   };
-               }
-
-               return Task.CompletedTask;
-           });
+           .RequireAuthorization();
     }
 
     /// <summary>Handles the submit-for-moderation request and maps the result to 200 or a problem response.</summary>
     private static async Task<IResult> HandleAsync(
         Guid id,
-        SubmitForModerationBody body,
         IHandler<SubmitForModerationRequest, AssetModerationResponse> handler,
         HttpContext httpContext,
         CancellationToken cancellationToken = default)
     {
-        SubmitForModerationRequest request = new(id, body.OwnerId);
+        if (!httpContext.User.TryGetCallerId(out Guid ownerId))
+            return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+
+        SubmitForModerationRequest request = new(id, ownerId);
 
         var result = await handler.HandleAsync(request, cancellationToken);
 
         return result.ToResult(httpContext);
     }
-
-    /// <summary>Request body for <see cref="SubmitForModeration"/>: the caller's asserted owner id.</summary>
-    private sealed record SubmitForModerationBody(Guid OwnerId);
 }

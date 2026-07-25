@@ -19,7 +19,7 @@ internal sealed class GetAssetById : IEndpoint
            .WithSummary("Get an asset by id")
            .WithDescription("Returns an asset by id. Responds 404 if no asset exists with the given id.")
            .WithTags(Tags.ASSETS)
-           .AllowAnonymous()
+           .RequireAuthorization()
            .Produces<GetAssetByIdResponse>(StatusCodes.Status200OK)
            .AddOpenApiOperationTransformer(static (operation, _, _) =>
            {
@@ -53,7 +53,13 @@ internal sealed class GetAssetById : IEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken = default)
     {
-        var result = await handler.HandleAsync(new GetAssetByIdRequest(id), cancellationToken);
+        if (!httpContext.User.TryGetCallerId(out Guid callerId))
+            return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+
+        bool isCallerAdmin = httpContext.User.IsInRole("Admin");
+
+        var result = await handler.HandleAsync(
+            new GetAssetByIdRequest(id, callerId, isCallerAdmin), cancellationToken);
 
         return result.ToResult(httpContext);
     }

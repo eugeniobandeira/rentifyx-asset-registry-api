@@ -27,7 +27,7 @@ internal sealed class CreateAsset : IEndpoint
                "3-100 characters and description 10-2000 characters. The asset is not visible in " +
                "search results until it is submitted for moderation and approved.")
            .WithTags(Tags.ASSETS)
-           .AllowAnonymous()
+           .RequireAuthorization()
            .AddOpenApiOperationTransformer(static (operation, _, _) =>
            {
                if (operation.RequestBody is OpenApiRequestBody { Content: not null } requestBody &&
@@ -35,7 +35,6 @@ internal sealed class CreateAsset : IEndpoint
                {
                    mediaType.Example = new JsonObject
                    {
-                       ["ownerId"] = "3fa85f64-5717-4562-b3fc-2c963f66afa6",
                        ["title"] = "Compact Excavator CAT 305E2",
                        ["description"] = "2022 CAT 305E2 mini excavator, 5.5t, low hours, well " +
                            "maintained, available for daily or weekly rental.",
@@ -51,15 +50,30 @@ internal sealed class CreateAsset : IEndpoint
 
     /// <summary>Handles the create-asset request and maps the result to a 201 or a problem response.</summary>
     private static async Task<IResult> HandleAsync(
-        CreateAssetRequest request,
+        CreateAssetBody body,
         IHandler<CreateAssetRequest, CreateAssetResponse> handler,
         HttpContext httpContext,
         CancellationToken cancellationToken = default)
     {
+        if (!httpContext.User.TryGetCallerId(out Guid ownerId))
+            return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+
+        CreateAssetRequest request = new(
+            ownerId, body.Title, body.Description, body.Price, body.CategoryId, body.IdempotencyKey);
+
         ErrorOr<CreateAssetResponse> result = await handler.HandleAsync(request, cancellationToken);
 
         return result.Match(
             r => Results.Created($"/api/v1/assets/{r.AssetId}", r),
             errors => errors.ToProblem(httpContext));
     }
+
+    /// <summary>Request body for <see cref="CreateAsset"/>: everything but the owner, which is server-derived from the JWT.</summary>
+    private sealed record CreateAssetBody(
+        string Title,
+        string Description,
+        decimal Price,
+        Guid CategoryId,
+        string IdempotencyKey
+    );
 }

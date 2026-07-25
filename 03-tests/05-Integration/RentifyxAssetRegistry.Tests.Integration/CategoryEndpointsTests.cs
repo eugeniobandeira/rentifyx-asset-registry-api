@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
 using RentifyxAssetRegistry.Application.Features.Categories;
-using RentifyxAssetRegistry.Application.Features.Categories.Handlers.Create.Request;
+using RentifyxAssetRegistry.Tests.Integration.Extensions;
 using Xunit;
 
 namespace RentifyxAssetRegistry.Tests.Integration;
@@ -14,9 +14,10 @@ public sealed class CategoryEndpointsTests(CustomWebApplicationFactory factory) 
     [Fact]
     public async Task CreateCategory_ValidRequest_Returns201WithLocation()
     {
-        CreateCategoryRequest request = new("Heavy Equipment", null, true);
+        var request = new { Name = "Heavy Equipment", ParentCategoryId = (Guid?)null };
 
-        HttpResponseMessage response = await _client.PostAsJsonAsync("/api/v1/categories", request);
+        HttpResponseMessage response = await _client.WithTestAuth(Guid.NewGuid(), "Admin")
+            .PostAsJsonAsync("/api/v1/categories", request);
 
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         response.Headers.Location.Should().NotBeNull();
@@ -25,14 +26,27 @@ public sealed class CategoryEndpointsTests(CustomWebApplicationFactory factory) 
     }
 
     [Fact]
+    public async Task CreateCategory_NonAdminToken_Returns403()
+    {
+        var request = new { Name = "Heavy Equipment", ParentCategoryId = (Guid?)null };
+
+        HttpResponseMessage response = await _client.WithTestAuth(Guid.NewGuid())
+            .PostAsJsonAsync("/api/v1/categories", request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task UpdateCategory_RenameLeafCategory_Returns200()
     {
-        CreateCategoryRequest createRequest = new("Excavators", null, true);
-        HttpResponseMessage createResponse = await _client.PostAsJsonAsync("/api/v1/categories", createRequest);
+        var createRequest = new { Name = "Excavators", ParentCategoryId = (Guid?)null };
+        HttpResponseMessage createResponse = await _client.WithTestAuth(Guid.NewGuid(), "Admin")
+            .PostAsJsonAsync("/api/v1/categories", createRequest);
         CategoryResponse created = (await createResponse.Content.ReadFromJsonAsync<CategoryResponse>())!;
 
-        var updateBody = new { IsAdmin = true, NewName = "Excavators & Loaders", NewParentCategoryId = (Guid?)null };
-        HttpResponseMessage response = await _client.PatchAsJsonAsync($"/api/v1/categories/{created.Id}", updateBody);
+        var updateBody = new { NewName = "Excavators & Loaders", NewParentCategoryId = (Guid?)null };
+        HttpResponseMessage response = await _client.WithTestAuth(Guid.NewGuid(), "Admin")
+            .PatchAsJsonAsync($"/api/v1/categories/{created.Id}", updateBody);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         CategoryResponse? body = await response.Content.ReadFromJsonAsync<CategoryResponse>();
@@ -42,8 +56,9 @@ public sealed class CategoryEndpointsTests(CustomWebApplicationFactory factory) 
     [Fact]
     public async Task ListCategories_ReturnsCreatedCategory()
     {
-        CreateCategoryRequest createRequest = new("Cranes", null, true);
-        HttpResponseMessage createResponse = await _client.PostAsJsonAsync("/api/v1/categories", createRequest);
+        var createRequest = new { Name = "Cranes", ParentCategoryId = (Guid?)null };
+        HttpResponseMessage createResponse = await _client.WithTestAuth(Guid.NewGuid(), "Admin")
+            .PostAsJsonAsync("/api/v1/categories", createRequest);
         CategoryResponse created = (await createResponse.Content.ReadFromJsonAsync<CategoryResponse>())!;
 
         HttpResponseMessage response = await _client.GetAsync("/api/v1/categories");

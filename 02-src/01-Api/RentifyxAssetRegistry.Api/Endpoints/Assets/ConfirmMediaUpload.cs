@@ -24,7 +24,7 @@ internal sealed class ConfirmMediaUpload : IEndpoint
                "Confirms a completed media upload and attaches it to the asset. The s3Key must " +
                "match the key returned by a prior RequestMediaUpload call for the same asset.")
            .WithTags(Tags.ASSETS)
-           .AllowAnonymous()
+           .RequireAuthorization()
            .AddOpenApiOperationTransformer(static (operation, _, _) =>
            {
                if (operation.RequestBody is OpenApiRequestBody { Content: not null } requestBody &&
@@ -32,7 +32,6 @@ internal sealed class ConfirmMediaUpload : IEndpoint
                {
                    mediaType.Example = new JsonObject
                    {
-                       ["ownerId"] = "3fa85f64-5717-4562-b3fc-2c963f66afa6",
                        ["s3Key"] = "assets/6f1a2b3c-4d5e-4f60-8a1b-2c3d4e5f6071/media/photo-1.jpg",
                        ["mimeType"] = "image/jpeg",
                        ["sizeBytes"] = 2_097_152
@@ -51,16 +50,18 @@ internal sealed class ConfirmMediaUpload : IEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken = default)
     {
-        ConfirmMediaUploadRequest request = new(id, body.OwnerId, body.S3Key, body.MimeType, body.SizeBytes);
+        if (!httpContext.User.TryGetCallerId(out Guid ownerId))
+            return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+
+        ConfirmMediaUploadRequest request = new(id, ownerId, body.S3Key, body.MimeType, body.SizeBytes);
 
         var result = await handler.HandleAsync(request, cancellationToken);
 
         return result.ToResult(httpContext);
     }
 
-    /// <summary>Request body for <see cref="ConfirmMediaUpload"/>: the owner and the uploaded file's S3 key, MIME type, and size.</summary>
+    /// <summary>Request body for <see cref="ConfirmMediaUpload"/>: the uploaded file's S3 key, MIME type, and size. Owner is server-derived from the JWT.</summary>
     private sealed record ConfirmMediaUploadBody(
-        Guid OwnerId,
         string S3Key,
         string MimeType,
         long SizeBytes

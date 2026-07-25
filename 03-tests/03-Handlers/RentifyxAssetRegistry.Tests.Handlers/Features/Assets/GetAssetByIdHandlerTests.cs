@@ -26,16 +26,19 @@ public sealed class GetAssetByIdHandlerTests
         => new(repository.Object, NullLogger<GetAssetByIdHandler>.Instance);
 
     [Fact]
-    public async Task HandleAsync_AssetExists_ReturnsMappedResponse()
+    public async Task HandleAsync_ActiveAsset_AnyCaller_ReturnsMappedResponse()
     {
         AssetEntity asset = BuildAsset();
+        asset.SubmitForModeration();
+        asset.Publish();
 
         Mock<IAssetRepository> repository = new();
         repository.Setup(r => r.GetByIdAsync(asset.Id, It.IsAny<CancellationToken>())).ReturnsAsync(asset);
 
         GetAssetByIdHandler handler = BuildHandler(repository);
 
-        ErrorOr<GetAssetByIdResponse> result = await handler.HandleAsync(new GetAssetByIdRequest(asset.Id));
+        ErrorOr<GetAssetByIdResponse> result = await handler.HandleAsync(
+            new GetAssetByIdRequest(asset.Id, Guid.NewGuid(), IsCallerAdmin: false));
 
         result.IsError.Should().BeFalse();
         result.Value.Id.Should().Be(asset.Id);
@@ -49,6 +52,57 @@ public sealed class GetAssetByIdHandlerTests
     }
 
     [Fact]
+    public async Task HandleAsync_DraftAsset_Owner_ReturnsMappedResponse()
+    {
+        AssetEntity asset = BuildAsset();
+
+        Mock<IAssetRepository> repository = new();
+        repository.Setup(r => r.GetByIdAsync(asset.Id, It.IsAny<CancellationToken>())).ReturnsAsync(asset);
+
+        GetAssetByIdHandler handler = BuildHandler(repository);
+
+        ErrorOr<GetAssetByIdResponse> result = await handler.HandleAsync(
+            new GetAssetByIdRequest(asset.Id, asset.OwnerId, IsCallerAdmin: false));
+
+        result.IsError.Should().BeFalse();
+        result.Value.Id.Should().Be(asset.Id);
+    }
+
+    [Fact]
+    public async Task HandleAsync_DraftAsset_Admin_ReturnsMappedResponse()
+    {
+        AssetEntity asset = BuildAsset();
+
+        Mock<IAssetRepository> repository = new();
+        repository.Setup(r => r.GetByIdAsync(asset.Id, It.IsAny<CancellationToken>())).ReturnsAsync(asset);
+
+        GetAssetByIdHandler handler = BuildHandler(repository);
+
+        ErrorOr<GetAssetByIdResponse> result = await handler.HandleAsync(
+            new GetAssetByIdRequest(asset.Id, Guid.NewGuid(), IsCallerAdmin: true));
+
+        result.IsError.Should().BeFalse();
+        result.Value.Id.Should().Be(asset.Id);
+    }
+
+    [Fact]
+    public async Task HandleAsync_DraftAsset_NonOwnerNonAdmin_ReturnsForbidden()
+    {
+        AssetEntity asset = BuildAsset();
+
+        Mock<IAssetRepository> repository = new();
+        repository.Setup(r => r.GetByIdAsync(asset.Id, It.IsAny<CancellationToken>())).ReturnsAsync(asset);
+
+        GetAssetByIdHandler handler = BuildHandler(repository);
+
+        ErrorOr<GetAssetByIdResponse> result = await handler.HandleAsync(
+            new GetAssetByIdRequest(asset.Id, Guid.NewGuid(), IsCallerAdmin: false));
+
+        result.IsError.Should().BeTrue();
+        result.FirstError.Type.Should().Be(ErrorType.Forbidden);
+    }
+
+    [Fact]
     public async Task HandleAsync_AssetNotFound_ReturnsNotFound()
     {
         Mock<IAssetRepository> repository = new();
@@ -56,7 +110,8 @@ public sealed class GetAssetByIdHandlerTests
 
         GetAssetByIdHandler handler = BuildHandler(repository);
 
-        ErrorOr<GetAssetByIdResponse> result = await handler.HandleAsync(new GetAssetByIdRequest(Guid.NewGuid()));
+        ErrorOr<GetAssetByIdResponse> result = await handler.HandleAsync(
+            new GetAssetByIdRequest(Guid.NewGuid(), Guid.NewGuid(), IsCallerAdmin: false));
 
         result.IsError.Should().BeTrue();
         result.FirstError.Type.Should().Be(ErrorType.NotFound);

@@ -26,7 +26,7 @@ internal sealed class RequestMediaUpload : IEndpoint
                "URL. Allowed MIME types: image/jpeg, image/png, image/webp, video/mp4. Call " +
                "ConfirmMediaUpload once the file has been uploaded to the returned URL.")
            .WithTags(Tags.ASSETS)
-           .AllowAnonymous()
+           .RequireAuthorization()
            .Produces<RequestMediaUploadResponse>(StatusCodes.Status200OK)
            .AddOpenApiOperationTransformer(static (operation, _, _) =>
            {
@@ -35,7 +35,6 @@ internal sealed class RequestMediaUpload : IEndpoint
                {
                    requestMediaType.Example = new JsonObject
                    {
-                       ["ownerId"] = "3fa85f64-5717-4562-b3fc-2c963f66afa6",
                        ["mimeType"] = "image/jpeg",
                        ["sizeBytes"] = 2_097_152
                    };
@@ -66,16 +65,18 @@ internal sealed class RequestMediaUpload : IEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken = default)
     {
-        RequestMediaUploadRequest request = new(id, body.OwnerId, body.MimeType, body.SizeBytes);
+        if (!httpContext.User.TryGetCallerId(out Guid ownerId))
+            return Results.Problem(statusCode: StatusCodes.Status401Unauthorized);
+
+        RequestMediaUploadRequest request = new(id, ownerId, body.MimeType, body.SizeBytes);
 
         var result = await handler.HandleAsync(request, cancellationToken);
 
         return result.ToResult(httpContext);
     }
 
-    /// <summary>Request body for <see cref="RequestMediaUpload"/>: the owner and the file's declared MIME type and size.</summary>
+    /// <summary>Request body for <see cref="RequestMediaUpload"/>: the file's declared MIME type and size. Owner is server-derived from the JWT.</summary>
     private sealed record RequestMediaUploadBody(
-        Guid OwnerId,
         string MimeType,
         long SizeBytes
     );
