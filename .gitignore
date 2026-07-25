@@ -67,3 +67,11 @@ logs/
 # Node (caso haja front junto)
 node_modules/
 npm-debug.log*
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
