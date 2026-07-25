@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,6 +8,7 @@ using RentifyxAssetRegistry.Api.Messaging;
 using RentifyxAssetRegistry.Domain.Interfaces.Asset;
 using RentifyxAssetRegistry.Domain.Interfaces.Category;
 using RentifyxAssetRegistry.Domain.Interfaces.Media;
+using RentifyxAssetRegistry.Tests.Integration.Auth;
 using RentifyxAssetRegistry.Tests.Integration.Fakes;
 
 namespace RentifyxAssetRegistry.Tests.Integration;
@@ -32,6 +34,12 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IMediaStorageService>();
             services.AddSingleton<IMediaStorageService, FakeMediaStorageService>();
+
+            // Real JWT bearer auth needs an RS256-signed token this test host can't produce
+            // (this repo only holds identity-api's public key, ADR-AR-001). Swapped for a
+            // test-only scheme that builds a ClaimsPrincipal straight from headers.
+            services.AddAuthentication(TestAuthHandler.SchemeName)
+                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
 
             // Kafka consumers/producer need a real broker and aren't relevant to HTTP endpoint
             // tests -- removed so the test host doesn't spin their background loops.

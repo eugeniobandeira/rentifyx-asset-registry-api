@@ -24,9 +24,9 @@ internal sealed class CreateCategory : IEndpoint
            .WithDescription(
                "Creates a new root or child category (admin-only). Omit parentCategoryId for a " +
                "root category, or supply an existing category's id to nest under it - up to a " +
-               "maximum depth of 3. isAdmin must be true or the request is rejected as forbidden.")
+               "maximum depth of 3. Requires the Admin role.")
            .WithTags(Tags.CATEGORIES)
-           .AllowAnonymous()
+           .RequireAuthorization("AdminOnly")
            .AddOpenApiOperationTransformer(static (operation, _, _) =>
            {
                if (operation.RequestBody is OpenApiRequestBody { Content: not null } requestBody &&
@@ -35,8 +35,7 @@ internal sealed class CreateCategory : IEndpoint
                    mediaType.Example = new JsonObject
                    {
                        ["name"] = "Excavators",
-                       ["parentCategoryId"] = "8c1f0b8a-2b3e-4c9a-9f0a-1a2b3c4d5e6f",
-                       ["isAdmin"] = true
+                       ["parentCategoryId"] = "8c1f0b8a-2b3e-4c9a-9f0a-1a2b3c4d5e6f"
                    };
                }
 
@@ -46,15 +45,25 @@ internal sealed class CreateCategory : IEndpoint
 
     /// <summary>Handles the create-category request and maps the result to a 201 or a problem response.</summary>
     private static async Task<IResult> HandleAsync(
-        CreateCategoryRequest request,
+        CreateCategoryBody body,
         IHandler<CreateCategoryRequest, CategoryResponse> handler,
         HttpContext httpContext,
         CancellationToken cancellationToken = default)
     {
+        // IsAdmin is always true here - the "AdminOnly" policy already rejected non-admins
+        // before this delegate runs.
+        CreateCategoryRequest request = new(body.Name, body.ParentCategoryId, IsAdmin: true);
+
         ErrorOr<CategoryResponse> result = await handler.HandleAsync(request, cancellationToken);
 
         return result.Match(
             r => Results.Created($"/api/v1/categories/{r.Id}", r),
             errors => errors.ToProblem(httpContext));
     }
+
+    /// <summary>
+    /// Request body for <see cref="CreateCategory"/>: name and optional parent. Admin privilege
+    /// is enforced by the route's policy, not asserted in the body.
+    /// </summary>
+    private sealed record CreateCategoryBody(string Name, Guid? ParentCategoryId);
 }
