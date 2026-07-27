@@ -2,9 +2,16 @@
 
 ## Last Updated
 
-2026-07-25
+2026-07-27
 
 ## Current Work
+
+**2026-07-27 session: new `AdminSearchAssets` endpoint (`GET /assets/admin-search`), closing a real gap `rentifyx-frontend`'s P4 admin-review work surfaced.** That frontend session found there was no way for an admin to discover assets awaiting review — `SearchAssetsHandler` always hardcodes `AssetStatus.Active`, so an admin could only review an asset by already knowing its id (a lookup form, not a queue). `AssetSearchFilter`/`IAssetRepository.SearchAsync` already supported filtering by any status (the field existed, just never exposed to a caller) — closing the gap only needed a new Application feature + endpoint, no repository/infrastructure change:
+- `AdminSearchAssetsRequest` mirrors `SearchAssetsRequest` exactly except `Status` is caller-supplied instead of hardcoded — lets an admin list `PendingModeration` (review queue), or any other status (`Archived` for audit, etc.), reusing the identical cursor-pagination/category/price/keyword filters.
+- `AdminSearchAssetsResponse`/`AdminAssetSummaryResponse` add `OwnerId`/`CreatedAt` on top of the public summary shape — an admin reviewing a non-Active asset needs to know who owns it, unlike the public search response.
+- New endpoint `GET /assets/admin-search`, `RequireAuthorization("AdminOnly")`, same tags/response-shape conventions as `SearchAssets`.
+- Also fixed a real doc/behavior mismatch found while building this: `AdminReviewAsset`'s own `WithDescription`/class-summary text said a rejected asset goes "back to Draft", but `AdminReviewAssetHandler`'s actual code calls `asset.Archive()` (terminal) — same behavior already corrected for the automated moderation path in G-003 (2026-07-22), just never updated here. Text now says "Archived (terminal)", matching the real code.
+- Gate check: `dotnet build --configuration Release` clean; `dotnet test` — Domain 70/70, Validators 59/59 (+11 new), Handlers 57/57 (+8 new), Integration 19/19, Repositories 30/30 (Docker available, unaffected) — all green, no regressions. No new integration test added for the endpoint itself, matching `SearchAssets`'/`AdminReviewAsset`'s own precedent (neither has one either — Handler+Validator tests are this repo's actual gate for these features).
 
 **2026-07-25 session, continued: M6 IaC — full Terraform module set written (G-007), `validate`/real-credentials `plan` clean, not yet applied.** Closes the "zero Terraform" gap flagged earlier this session. Mirrors `rentifyx-identity-api`'s/`rentifyx-communications-api`'s proven module pattern (`dynamodb`, `kms`, `secrets`, `iam`, `ec2`, `github-actions`), plus a new `media-bucket` module for presigned asset uploads (ADR-AR-005). Every schema/config decision verified against real source, not assumed from the sibling repos: DynamoDB table (PK/SK + GSI1-GSI4, all `ALL` projection) matches `LocalStackFixture.cs`'s `CreateTableRequest` exactly (the authoritative schema, since it's what repository code is actually tested against); `modules/secrets` builds **one combined JSON secret** at `rentifyx/asset-registry/{environment}` (not per-key secrets like communications-api) since that's what this repo's own `SecretsManagerConfigurationProvider`/`appsettings.json` actually expect; `modules/ec2`'s `userdata.sh.tpl` env vars use this repo's real `ConfigurationKeys.cs` names (`AWS__DynamoDb__TableName`, `AWS__S3__BucketName`, `Kafka__BootstrapServers` — not `ConnectionStrings__kafka`, that's the sibling repos' key).
 

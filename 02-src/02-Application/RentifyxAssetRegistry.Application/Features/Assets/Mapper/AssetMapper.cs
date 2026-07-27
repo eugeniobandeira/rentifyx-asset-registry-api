@@ -38,4 +38,10 @@ public static class AssetMapper
             entity.OwnerId,
             entity.Status,
             entity.CreatedAt);
+
+    public static AdminSearchAssetsResponse ToAdminSearchAssetsResponse(CursorPagedResult<AssetEntity> result)
+        => new(result.Items.Select(ToAdminAssetSummaryResponse).ToList(), result.NextPageToken);
+
+    public static AdminAssetSummaryResponse ToAdminAssetSummaryResponse(AssetEntity entity)
+        => new(entity.Id, entity.Title.Value, entity.Price.Amount, entity.CategoryId, entity.OwnerId, entity.Status, entity.CreatedAt);
 }
