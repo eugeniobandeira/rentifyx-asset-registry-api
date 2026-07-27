@@ -36,6 +36,24 @@ data "terraform_remote_state" "platform" {
   }
 }
 
+# Cross-repo: the asset media S3 bucket is owned by rentifyx-ai-services, not
+# here - the service reacting to S3 ObjectCreated events (Moderation/
+# Enrichment/Dedupe) owns the bucket those events fire from; this repo only
+# writes objects and generates presigned URLs against it, so it doesn't
+# matter which repo owns the bucket resource. This repo previously declared
+# its own separate module.media_bucket, which would have created a second
+# bucket the Moderation/Dedupe S3 trigger never watches - a real conflict,
+# flagged but unresolved in iac/README.md until fixed 2026-07-27.
+data "terraform_remote_state" "ai_services" {
+  backend = "s3"
+
+  config = {
+    bucket = "rentifyx-tfstate-166613156216"
+    key    = "ai-services/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
 module "dynamodb" {
   source      = "./modules/dynamodb"
   prefix      = local.prefix
@@ -54,21 +72,13 @@ module "secrets" {
   kms_key_arn = module.kms.key_arn
 }
 
-# Account-ID suffix for S3's global-uniqueness requirement, same convention
-# rentifyx-ai-services' own media-bucket module uses.
-module "media_bucket" {
-  source      = "./modules/media-bucket"
-  bucket_name = "${local.prefix}-media-${data.aws_caller_identity.main.account_id}"
-  environment = var.environment
-}
-
 module "iam" {
   source           = "./modules/iam"
   prefix           = local.prefix
   table_arn        = module.dynamodb.table_arn
   kms_key_arn      = module.kms.key_arn
   secret_arn       = module.secrets.secret_arn
-  media_bucket_arn = module.media_bucket.bucket_arn
+  media_bucket_arn = data.terraform_remote_state.ai_services.outputs.media_bucket_arn
 }
 
 # The SSM parameter itself only exists once rentifyx-platform's module.kafka
@@ -95,7 +105,7 @@ module "ec2" {
   policy_arn              = module.iam.policy_arn
   aws_region              = var.aws_region
   dynamodb_table_name     = module.dynamodb.table_name
-  media_bucket_name       = module.media_bucket.bucket_id
+  media_bucket_name       = data.terraform_remote_state.ai_services.outputs.media_bucket_id
   ssh_key_name            = var.ssh_key_name
   kafka_bootstrap_servers = try(data.aws_ssm_parameter.kafka_bootstrap_servers[0].value, "")
   vpc_id                  = data.terraform_remote_state.platform.outputs.vpc_id

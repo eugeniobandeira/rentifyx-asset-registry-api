@@ -41,11 +41,17 @@ shared GitHub OIDC provider don't exist right now — not a bug in this repo's c
 - Kafka topic provisioning for this repo's own topics (`AssetCreated`, `AssetMediaUploaded`,
   `AssetPublished`, `AssetSuspended` outbound; `user-lifecycle-events`, `asset-media-moderated`
   inbound) — same open question as before, not resolved by this IaC slice
-- **Known, flagged cross-repo conflict, not resolved:** `rentifyx-ai-services` already built its
-  own `media-bucket` module for the same domain concept. This repo's `modules/media-bucket` is
-  built per this repo's own reasoning (the service issuing presigned upload URLs should own the
-  bucket) — the two haven't been reconciled. See
-  `.specs/features/e06-iac-production/spec.md`'s Open Questions.
+- ~~Known, flagged cross-repo conflict, not resolved: `rentifyx-ai-services` already built its own
+  `media-bucket` module for the same domain concept~~ — **RESOLVED 2026-07-27.** This repo's own
+  `modules/media-bucket` was removed entirely; `main.tf` now reads the bucket id/ARN from
+  `rentifyx-ai-services`'s state via `data.terraform_remote_state.ai_services` (that repo's own
+  root `outputs.tf` gained `media_bucket_id`/`media_bucket_arn` for exactly this). The service
+  reacting to S3 `ObjectCreated` events (Moderation/Enrichment/Dedupe) owns the bucket those events
+  fire from — this repo only writes objects and generates presigned URLs, so it doesn't matter
+  which repo owns the resource. Found while auditing before a real full-stack deploy: applying this
+  repo's old config as-is would have created a second bucket the S3 trigger never watches, silently
+  breaking the entire moderation/dedupe pipeline. **Deploy order implication:** `rentifyx-ai-services`
+  must now be applied before this repo, not just before/independently of it.
 - Kubernetes/Helm (`k8s/`) and observability/SLOs (ROADMAP's other M6 features) — untouched by
   this slice
 
