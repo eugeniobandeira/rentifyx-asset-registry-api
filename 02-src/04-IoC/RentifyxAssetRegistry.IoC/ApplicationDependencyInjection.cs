@@ -5,6 +5,9 @@ using RentifyxAssetRegistry.Application.Features.Assets;
 using RentifyxAssetRegistry.Application.Features.Assets.Handlers.AdminReviewAsset;
 using RentifyxAssetRegistry.Application.Features.Assets.Handlers.AdminReviewAsset.Request;
 using RentifyxAssetRegistry.Application.Features.Assets.Handlers.AdminReviewAsset.Validator;
+using RentifyxAssetRegistry.Application.Features.Assets.Handlers.AdminSearch;
+using RentifyxAssetRegistry.Application.Features.Assets.Handlers.AdminSearch.Request;
+using RentifyxAssetRegistry.Application.Features.Assets.Handlers.AdminSearch.Validator;
 using RentifyxAssetRegistry.Application.Features.Assets.Handlers.ApplyModerationVerdict;
 using RentifyxAssetRegistry.Application.Features.Assets.Handlers.ApplyModerationVerdict.Request;
 using RentifyxAssetRegistry.Application.Features.Assets.Handlers.ApplyModerationVerdict.Validator;
@@ -54,6 +57,9 @@ internal static class ApplicationDependencyInjection
 
         services.AddScoped<IValidator<SearchAssetsRequest>, SearchAssetsValidator>();
         services.AddScoped<IHandler<SearchAssetsRequest, SearchAssetsResponse>, SearchAssetsHandler>();
+
+        services.AddScoped<IValidator<AdminSearchAssetsRequest>, AdminSearchAssetsValidator>();
+        services.AddScoped<IHandler<AdminSearchAssetsRequest, AdminSearchAssetsResponse>, AdminSearchAssetsHandler>();
 
         services.AddScoped<IValidator<SubmitForModerationRequest>, SubmitForModerationValidator>();
         services.AddScoped<IHandler<SubmitForModerationRequest, AssetModerationResponse>, SubmitForModerationHandler>();

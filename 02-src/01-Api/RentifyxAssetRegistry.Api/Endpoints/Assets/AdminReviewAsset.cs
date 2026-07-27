@@ -10,8 +10,9 @@ namespace RentifyxAssetRegistry.Api.Endpoints.Assets;
 
 /// <summary>
 /// Admin override for a <c>PendingModeration</c> asset: approve straight to <c>Active</c>, or
-/// reject back to <c>Draft</c>, bypassing the automated moderation verdict from
-/// <c>rentifyx-ai-services</c>.
+/// reject to <c>Archived</c> (terminal - matches the same reject-archives behavior as the
+/// automated moderation verdict path, ADR-AR-008/G-003), bypassing the automated moderation
+/// verdict from <c>rentifyx-ai-services</c>.
 /// </summary>
 internal sealed class AdminReviewAsset : IEndpoint
 {
@@ -26,7 +27,7 @@ internal sealed class AdminReviewAsset : IEndpoint
                "currently be in PendingModeration status - calling this on a Draft, Active, " +
                "Suspended, or Archived asset fails. Requires the Admin role. " +
                "approve=true transitions the asset to Active; " +
-               "approve=false transitions it back to Draft and reason should explain why.")
+               "approve=false transitions it to Archived (terminal) and reason should explain why.")
            .WithTags(Tags.ASSETS)
            .RequireAuthorization("AdminOnly")
            .AddOpenApiOperationTransformer(static (operation, _, _) =>
