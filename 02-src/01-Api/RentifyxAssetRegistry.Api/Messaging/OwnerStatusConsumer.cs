@@ -18,8 +18,10 @@ public sealed class OwnerStatusConsumer(
 {
     private const string UserSuspendedEventType = "UserSuspended";
     private const string UserAccountDeletedEventType = "UserAccountDeleted";
+    private const string UserActiveSnapshotEventType = "UserActiveSnapshot";
     private const string SuspendedReason = "Suspended";
     private const string DeletedReason = "Deleted";
+    private const string SnapshotReason = "Snapshot";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -66,10 +68,11 @@ public sealed class OwnerStatusConsumer(
             return;
         }
 
-        (Guid userId, string reason, DateTimeOffset occurredAt)? parsed = envelope.EventType switch
+        (Guid userId, bool isActive, string reason, DateTimeOffset occurredAt)? parsed = envelope.EventType switch
         {
             UserSuspendedEventType => ParseSuspended(envelope.Data),
             UserAccountDeletedEventType => ParseDeleted(envelope.Data),
+            UserActiveSnapshotEventType => ParseSnapshot(envelope.Data),
             _ => null
         };
 
@@ -87,7 +90,7 @@ public sealed class OwnerStatusConsumer(
             using IServiceScope scope = scopeFactory.CreateScope();
             IOwnerStatusCacheWriter writer = scope.ServiceProvider.GetRequiredService<IOwnerStatusCacheWriter>();
 
-            await writer.UpsertAsync(parsed.Value.userId, isActive: false, parsed.Value.reason, parsed.Value.occurredAt, ct);
+            await writer.UpsertAsync(parsed.Value.userId, parsed.Value.isActive, parsed.Value.reason, parsed.Value.occurredAt, ct);
 
             consumer.Commit(result);
         }
@@ -100,20 +103,28 @@ public sealed class OwnerStatusConsumer(
         }
     }
 
-    private static (Guid, string, DateTimeOffset) ParseSuspended(JsonElement data)
+    private static (Guid, bool, string, DateTimeOffset) ParseSuspended(JsonElement data)
     {
         UserSuspendedPayload payload = data.Deserialize<UserSuspendedPayload>()
             ?? throw new JsonException("UserSuspended payload was null.");
 
-        return (payload.UserId, SuspendedReason, payload.OccurredAt);
+        return (payload.UserId, false, SuspendedReason, payload.OccurredAt);
     }
 
-    private static (Guid, string, DateTimeOffset) ParseDeleted(JsonElement data)
+    private static (Guid, bool, string, DateTimeOffset) ParseDeleted(JsonElement data)
     {
         UserAccountDeletedPayload payload = data.Deserialize<UserAccountDeletedPayload>()
             ?? throw new JsonException("UserAccountDeleted payload was null.");
 
-        return (payload.UserId, DeletedReason, payload.OccurredAt);
+        return (payload.UserId, false, DeletedReason, payload.OccurredAt);
+    }
+
+    private static (Guid, bool, string, DateTimeOffset) ParseSnapshot(JsonElement data)
+    {
+        UserActiveSnapshotPayload payload = data.Deserialize<UserActiveSnapshotPayload>()
+            ?? throw new JsonException("UserActiveSnapshot payload was null.");
+
+        return (payload.UserId, true, SnapshotReason, payload.OccurredAt);
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)

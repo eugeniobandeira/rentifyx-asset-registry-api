@@ -109,7 +109,7 @@
 **Cross-Service Integration** — DONE (2026-07-24, code-complete; integration-test run pending, see STATE.md G-006)
 
 - `OwnerStatusConsumer`: Kafka consumer for identity-api's `user-lifecycle-events` topic (`UserSuspended`/`UserAccountDeleted` — real event name, not the `UserDeleted` earlier assumed), DynamoDB-backed local owner-status cache (`DynamoDbOwnerStatusValidator`) — DONE
-- Fail-closed decision for stale/missing cache confirmed by user, ADR-AR-011 written — DONE. Cold-start backfill strategy still open (STATE.md G-005)
+- Fail-closed decision for stale/missing cache confirmed by user, ADR-AR-011 written — DONE. Cold-start backfill closed via `rentifyx-identity-api`'s admin snapshot-republish endpoint (STATE.md G-005, 2026-07-27)
 - `ModerationVerdictConsumer`: Kafka consumer `BackgroundService` for `asset-media-moderated` from `rentifyx-ai-services`, calling F-09's `ApplyModerationVerdictHandler` (plan T-076, ADR-AR-008) — DONE
 
 ---

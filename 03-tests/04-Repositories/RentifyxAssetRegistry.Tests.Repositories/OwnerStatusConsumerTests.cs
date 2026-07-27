@@ -56,6 +56,34 @@ public sealed class OwnerStatusConsumerTests(LocalStackFixture dynamoFixture, Ka
     }
 
     [Fact]
+    public async Task ExecuteAsync_UserActiveSnapshotMessage_UpsertsOwnerStatusCacheAsActive()
+    {
+        Guid ownerId = Guid.NewGuid();
+
+        // Seed as inactive first (real cold-start shape: a stale/absent cache entry until a
+        // snapshot backfills it) so the assertion actually proves the snapshot flips IsActive,
+        // not just that a first-ever write happens to land as Active.
+        UserLifecycleEventEnvelope suspendedEnvelope = new(
+            "UserSuspended",
+            ownerId,
+            DateTimeOffset.UtcNow,
+            JsonSerializer.SerializeToElement(new UserSuspendedPayload(ownerId, "Fraud", DateTimeOffset.UtcNow)));
+        await RunConsumerAgainstMessageAsync(suspendedEnvelope);
+
+        UserLifecycleEventEnvelope snapshotEnvelope = new(
+            "UserActiveSnapshot",
+            ownerId,
+            DateTimeOffset.UtcNow,
+            JsonSerializer.SerializeToElement(new UserActiveSnapshotPayload(ownerId, DateTimeOffset.UtcNow)));
+        await RunConsumerAgainstMessageAsync(snapshotEnvelope);
+
+        DynamoDbOwnerStatusValidator validator = new(dynamoFixture.Context, dynamoFixture.Options);
+        bool isActive = await validator.IsOwnerActiveAsync(ownerId);
+
+        isActive.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task ExecuteAsync_MalformedMessage_CommitsOffsetWithoutThrowing()
     {
         string groupId = $"test-owner-status-{Guid.NewGuid():N}";
