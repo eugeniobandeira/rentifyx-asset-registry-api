@@ -3,17 +3,21 @@
 ## Quick Status (read this first — everything below is historical detail/changelog)
 
 - **Infra**: nothing deployed right now — full teardown confirmed 2026-07-28. Terraform is written and validates clean; a real `apply` is needed before anything in this repo is live again.
-- **Code**: `main` builds clean, JWT `401` bug fixed (commit `f5d053d`) and verified against a real deploy before teardown. `GET /categories` returning empty in a fresh deploy is a known, unaddressed gap (no seed data anywhere).
+- **Code**: `main` builds clean, JWT `401` bug fixed (commit `f5d053d`) and verified against a real deploy before teardown. Secret restructured to a single plain-string `jwt-public-key` secret, not a JSON blob (commit `65fe5af`). `GET /categories` returning empty in a fresh deploy is a known, unaddressed gap (no seed data anywhere).
 - **Don't trust prose claims of "live"/"destroyed" in this file at face value** — verify against the real AWS account (`aws ec2 describe-instances`, `terraform state list` with the real backend) before assuming either way; this file has gone stale mid-session more than once.
 - Full history below, newest first.
 
 ## Last Updated
 
-2026-07-27
+2026-07-28
 
 ## Current Work
 
-**✅ RESOLVED, 2026-07-28: the `POST /assets` (and every JWT-authenticated endpoint) `401 invalid_token` bug from earlier this session. Root cause found and fixed for real, verified against a fresh real deploy (new AWS infra, new RSA key pair, new real tokens — not the same instance the bug was first found on, since that infra was destroyed and re-applied between sessions). The test infra itself was torn down again immediately after confirming the fix — nothing real is deployed for this repo right now, only the fix commit (`f5d053d`) and this writeup persist. See `rentifyx-platform`'s STATE.md for the teardown writeup.**
+**2026-07-28: secret restructured from a combined-JSON blob to a single plain-string secret.** `rentifyx/asset-registry/{environment}` (one secret, `{Jwt:PublicKeyPem}` JSON blob) replaced with `rentifyx/asset-registry/{environment}/jwt-public-key`, a plain-string value — matches `rentifyx-communications-api`'s per-credential pattern, directly inspectable via `aws secretsmanager get-secret-value` with no JSON parsing. `ConfigurationKeys.cs`/`SecretsManagerConfigurationProvider.cs`/`appsettings.json` and `iac/terraform/modules/secrets`+`modules/iam`+root `main.tf`/`outputs.tf` all updated. Verified: `dotnet build` clean, `dotnet test` 57/57 (Handlers), `terraform validate` clean, real `terraform plan -target=module.secrets -target=module.iam` (5 clean resource creates, 0 errors). Committed `65fe5af`. Same refactor also done in `rentifyx-identity-api` (two secrets, `jwt-private-key`/`hmac-key`, commit `eeb279f` there).
+
+**Also decided 2026-07-28: CI/CD auto-deploy and a separate staging environment are both deprioritized for now** — no real production environment is kept running for this study project, so neither earns its keep yet. See `rentifyx-platform`'s STATE.md for the cross-repo note.
+
+**✅ RESOLVED, 2026-07-28 (earlier same day): the `POST /assets` (and every JWT-authenticated endpoint) `401 invalid_token` bug from earlier this session. Root cause found and fixed for real, verified against a fresh real deploy (new AWS infra, new RSA key pair, new real tokens — not the same instance the bug was first found on, since that infra was destroyed and re-applied between sessions). The test infra itself was torn down again immediately after confirming the fix — nothing real is deployed for this repo right now, only the fix commit (`f5d053d`) and this writeup persist. See `rentifyx-platform`'s STATE.md for the teardown writeup.**
 
 **Root cause:** `Microsoft.AspNetCore.Authentication.JwtBearer`'s default token-handling pipeline (`JsonWebTokenHandler`, via `JwtBearerOptions.TokenHandlers`) throws `ArgumentException: IDX14102: Unable to decode the header ... as Base64Url encoded string` on every real, well-formed, correctly-signed RS256 token — in this exact package combination: `Microsoft.AspNetCore.Authentication.JwtBearer` 10.0.9, `Microsoft.IdentityModel.Tokens` 8.4.0, .NET 10 preview SDK `10.0.400-preview.0.26322.102`. This is a real bug/incompatibility in that specific combination, not a config or key problem — exhaustively proven by ruling out every other candidate first (key mismatch, issuer/audience, clock skew, IAM/network, stale container, header corruption — all independently verified clean against the real deployed instance) and by confirming the identical token parses correctly both standalone (isolated console repro, same package versions) and via the legacy handler in the real running pipeline.
 

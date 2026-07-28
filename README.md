@@ -421,15 +421,15 @@ The `Dockerfile` builds a multi-stage image (`dotnet/sdk:10.0` → `dotnet/aspne
 
 ### Terraform / IaC (`iac/`)
 
-`iac/README.md` documents only the intended structure (e.g. an `iac/terraform/` folder with `main.tf`/`variables.tf`/`outputs.tf`) — no actual Terraform (or other IaC) files exist in the repo yet. Per `CLAUDE.md`, the DynamoDB/S3/KMS/Secrets Manager/IAM Terraform modules are planned for a later milestone (E-06) and have not been written.
+`iac/terraform/` has a full module set (`dynamodb`, `kms`, `secrets`, `media-bucket`, `iam`, `ec2`, `github-actions`) — see `iac/README.md` for the current per-module breakdown. `terraform validate` and a real `terraform plan` against actual AWS credentials both pass clean. No infra is currently applied — see `.specs/project/STATE.md`'s Quick Status for the live/destroyed state before assuming otherwise.
 
-### AWS dependencies (application-level, not yet provisioned via IaC)
+### AWS dependencies (application-level)
 
-The application code already integrates directly with several AWS services (configured via `appsettings.json`/Secrets Manager, provisioned manually or via LocalStack today, not via the `iac/` folder):
+The application code integrates directly with several AWS services (configured via `appsettings.json`/Secrets Manager), now provisioned via `iac/terraform/` (see above) rather than manually/LocalStack-only:
 
 - **DynamoDB** — single-table design; `DynamoDbAssetRepository` / `DynamoDbCategoryRepository` in `05-Infrastructure`, plus the Outbox items stored in the same table (GSI1 `OUTBOX_STATUS#Pending` partition).
-- **S3** — `S3MediaStorageService` generates presigned upload URLs for asset media.
-- **Secrets Manager** — `SecretsManagerConfigurationProvider` / `AddSecretsManager()` loads sensitive configuration at startup (no hardcoded secrets).
+- **S3** — `S3MediaStorageService` generates presigned upload URLs for asset media, against the bucket owned by `rentifyx-ai-services` (consumed via `terraform_remote_state`, not a bucket of this repo's own).
+- **Secrets Manager** — `SecretsManagerConfigurationProvider` / `AddSecretsManager()` fetches the `jwt-public-key` secret directly (plain string, not JSON) at startup (no hardcoded secrets).
 
 ### Kafka messaging
 

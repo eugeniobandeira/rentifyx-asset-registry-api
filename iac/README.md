@@ -12,9 +12,9 @@ iac/terraform/
 ├── modules/
 │   ├── dynamodb/         # single table + GSI1-GSI4, matches LocalStackFixture.cs exactly
 │   ├── kms/               # encryption key for the table + the app secret
-│   ├── secrets/           # ONE combined JSON secret (rentifyx/asset-registry/{environment}),
-│   │                      # not per-key secrets - this repo's own SecretsManagerConfigurationProvider
-│   │                      # convention, different from communications-api's
+│   ├── secrets/           # ONE secret (rentifyx/asset-registry/{environment}/jwt-public-key),
+│   │                      # plain-string value, not a JSON blob - matches communications-api's
+│   │                      # per-credential pattern (refactored 2026-07-28, was a combined JSON blob)
 │   ├── media-bucket/      # S3 bucket for presigned-URL asset uploads (ADR-AR-005)
 │   ├── iam/               # least-privilege policy: DynamoDB, KMS, Secrets Manager, S3
 │   ├── ec2/               # EC2 + ECR, ~/ec2/userdata.sh.tpl already has the SSM-Agent-install
