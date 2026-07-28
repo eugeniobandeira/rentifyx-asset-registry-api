@@ -1,5 +1,12 @@
 # Project State
 
+## Quick Status (read this first — everything below is historical detail/changelog)
+
+- **Infra**: nothing deployed right now — full teardown confirmed 2026-07-28. Terraform is written and validates clean; a real `apply` is needed before anything in this repo is live again.
+- **Code**: `main` builds clean, JWT `401` bug fixed (commit `f5d053d`) and verified against a real deploy before teardown. `GET /categories` returning empty in a fresh deploy is a known, unaddressed gap (no seed data anywhere).
+- **Don't trust prose claims of "live"/"destroyed" in this file at face value** — verify against the real AWS account (`aws ec2 describe-instances`, `terraform state list` with the real backend) before assuming either way; this file has gone stale mid-session more than once.
+- Full history below, newest first.
+
 ## Last Updated
 
 2026-07-27
