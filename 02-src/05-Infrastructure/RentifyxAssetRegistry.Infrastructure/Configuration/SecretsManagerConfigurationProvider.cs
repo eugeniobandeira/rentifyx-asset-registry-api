@@ -1,5 +1,4 @@
-﻿using System.Text.Json;
-using Amazon;
+﻿using Amazon;
 using Amazon.Runtime;
 using Amazon.SecretsManager;
 using Amazon.SecretsManager.Model;
@@ -28,7 +27,10 @@ internal sealed class SecretsManagerConfigurationProvider : ConfigurationProvide
 
         string resolvedEnv = (env ?? "Development").ToLowerInvariant();
 
-        string secretNameTemplate = _bootstrapConfig[ConfigurationKeys.AwsSecretsManagerSecretName] ?? string.Empty;
+        string secretNameTemplate = _bootstrapConfig[ConfigurationKeys.AwsSecretsManagerJwtPublicKeySecretName] ?? string.Empty;
+        if (secretNameTemplate.Length == 0)
+            return;
+
         string secretName = secretNameTemplate.Replace("{environment}", resolvedEnv, StringComparison.OrdinalIgnoreCase);
 
         string region = _bootstrapConfig[ConfigurationKeys.AwsRegion] ?? ConfigurationKeys.DefaultAwsRegion;
@@ -46,22 +48,15 @@ internal sealed class SecretsManagerConfigurationProvider : ConfigurationProvide
                 SecretId = secretName
             }).GetAwaiter().GetResult();
 
-            if (response.SecretString is null)
-                return;
-
-            Dictionary<string, string?>? secrets =
-                JsonSerializer.Deserialize<Dictionary<string, string?>>(response.SecretString);
-
-            if (secrets is not null)
-                Data = secrets;
+            if (response.SecretString is not null)
+                Data[ConfigurationKeys.JwtPublicKeyPem] = response.SecretString;
         }
         catch (ResourceNotFoundException)
         {
             // Secret not yet seeded (local/dev) - app boots with defaults instead of crashing.
         }
         catch (Exception ex) when (
-            ex is DecryptionFailureException or InternalServiceErrorException
-                or AmazonServiceException or JsonException)
+            ex is DecryptionFailureException or InternalServiceErrorException or AmazonServiceException)
         {
             Console.Error.WriteLine($"[SecretsManager] Failed to load secret '{secretName}': {ex.GetType().Name}: {ex.Message}");
         }

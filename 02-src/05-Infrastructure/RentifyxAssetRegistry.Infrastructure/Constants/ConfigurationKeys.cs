@@ -6,7 +6,9 @@ public static class ConfigurationKeys
     public const string JwtIssuer = "Jwt:Issuer";
     public const string JwtAudience = "Jwt:Audience";
     public const string AwsRegion = "AWS:Region";
-    public const string AwsSecretsManagerSecretName = "AWS:SecretsManager:SecretName";
+    // Raw string secret (the PEM itself), not a JSON blob - directly
+    // inspectable via `aws secretsmanager get-secret-value`.
+    public const string AwsSecretsManagerJwtPublicKeySecretName = "AWS:SecretsManager:JwtPublicKeySecretName";
     public const string AwsS3BucketName = "AWS:S3:BucketName";
     public const string AwsS3PresignedUrlExpirySeconds = "AWS:S3:PresignedUrlExpirySeconds";
     public const string AwsS3ServiceUrl = "AWS:S3:ServiceUrl";

@@ -10,7 +10,7 @@ variable "kms_key_arn" {
   type = string
 }
 
-variable "secret_arn" {
+variable "jwt_public_key_secret_arn" {
   type = string
 }
 

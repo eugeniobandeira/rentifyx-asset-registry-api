@@ -10,8 +10,8 @@ output "kms_key_arn" {
   value = module.kms.key_arn
 }
 
-output "secret_arn" {
-  value = module.secrets.secret_arn
+output "jwt_public_key_secret_arn" {
+  value = module.secrets.jwt_public_key_secret_arn
 }
 
 output "media_bucket_id" {

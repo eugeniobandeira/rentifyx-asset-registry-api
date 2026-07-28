@@ -36,7 +36,7 @@ data "aws_iam_policy_document" "asset_registry_api" {
 
     actions = ["secretsmanager:GetSecretValue"]
 
-    resources = [var.secret_arn]
+    resources = [var.jwt_public_key_secret_arn]
   }
 
   # Conditional, not a plain statement - var.media_bucket_arn is "" when

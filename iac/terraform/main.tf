@@ -81,12 +81,12 @@ locals {
 }
 
 module "iam" {
-  source           = "./modules/iam"
-  prefix           = local.prefix
-  table_arn        = module.dynamodb.table_arn
-  kms_key_arn      = module.kms.key_arn
-  secret_arn       = module.secrets.secret_arn
-  media_bucket_arn = local.media_bucket_arn
+  source                    = "./modules/iam"
+  prefix                    = local.prefix
+  table_arn                 = module.dynamodb.table_arn
+  kms_key_arn               = module.kms.key_arn
+  jwt_public_key_secret_arn = module.secrets.jwt_public_key_secret_arn
+  media_bucket_arn          = local.media_bucket_arn
 }
 
 # The SSM parameter itself only exists once rentifyx-platform's module.kafka

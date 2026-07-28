@@ -1,7 +1,7 @@
-output "secret_arn" {
-  value = aws_secretsmanager_secret.asset_registry.arn
+output "jwt_public_key_secret_arn" {
+  value = aws_secretsmanager_secret.jwt_public_key.arn
 }
 
-output "secret_name" {
-  value = aws_secretsmanager_secret.asset_registry.name
+output "jwt_public_key_secret_name" {
+  value = aws_secretsmanager_secret.jwt_public_key.name
 }
