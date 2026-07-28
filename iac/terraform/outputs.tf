@@ -15,13 +15,13 @@ output "secret_arn" {
 }
 
 output "media_bucket_id" {
-  description = "Name of the asset media S3 bucket - owned by rentifyx-ai-services, consumed here via terraform_remote_state"
-  value       = data.terraform_remote_state.ai_services.outputs.media_bucket_id
+  description = "Name of the asset media S3 bucket - owned by rentifyx-ai-services, consumed here via terraform_remote_state. Empty string if that repo hasn't been applied."
+  value       = local.media_bucket_id
 }
 
 output "media_bucket_arn" {
-  description = "ARN of the asset media S3 bucket - owned by rentifyx-ai-services, consumed here via terraform_remote_state"
-  value       = data.terraform_remote_state.ai_services.outputs.media_bucket_arn
+  description = "ARN of the asset media S3 bucket - owned by rentifyx-ai-services, consumed here via terraform_remote_state. Empty string if that repo hasn't been applied."
+  value       = local.media_bucket_arn
 }
 
 output "iam_policy_arn" {

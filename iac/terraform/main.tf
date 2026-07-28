@@ -72,13 +72,21 @@ module "secrets" {
   kms_key_arn = module.kms.key_arn
 }
 
+locals {
+  # "" when rentifyx-ai-services hasn't been applied - lets this repo's
+  # EC2/DynamoDB/IAM stand up independently for testing concerns unrelated to
+  # media uploads (see modules/iam's dynamic S3MediaAccess statement).
+  media_bucket_arn = try(data.terraform_remote_state.ai_services.outputs.media_bucket_arn, "")
+  media_bucket_id  = try(data.terraform_remote_state.ai_services.outputs.media_bucket_id, "")
+}
+
 module "iam" {
   source           = "./modules/iam"
   prefix           = local.prefix
   table_arn        = module.dynamodb.table_arn
   kms_key_arn      = module.kms.key_arn
   secret_arn       = module.secrets.secret_arn
-  media_bucket_arn = data.terraform_remote_state.ai_services.outputs.media_bucket_arn
+  media_bucket_arn = local.media_bucket_arn
 }
 
 # The SSM parameter itself only exists once rentifyx-platform's module.kafka
@@ -105,7 +113,7 @@ module "ec2" {
   policy_arn              = module.iam.policy_arn
   aws_region              = var.aws_region
   dynamodb_table_name     = module.dynamodb.table_name
-  media_bucket_name       = data.terraform_remote_state.ai_services.outputs.media_bucket_id
+  media_bucket_name       = local.media_bucket_id
   ssh_key_name            = var.ssh_key_name
   kafka_bootstrap_servers = try(data.aws_ssm_parameter.kafka_bootstrap_servers[0].value, "")
   vpc_id                  = data.terraform_remote_state.platform.outputs.vpc_id
