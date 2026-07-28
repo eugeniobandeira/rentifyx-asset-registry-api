@@ -135,6 +135,25 @@ internal static class InfrastructureDependencyInjection
                 }
 
                 options.TokenValidationParameters = parameters;
+
+                // Force the legacy JwtSecurityTokenHandler instead of the default
+                // JsonWebTokenHandler-based TokenHandlers pipeline. The default handler throws
+                // "IDX14102: Unable to decode the header ... as Base64Url encoded string" on
+                // every real, well-formed, correctly-signed RS256 token in this exact package
+                // combination (Microsoft.AspNetCore.Authentication.JwtBearer 10.0.9,
+                // Microsoft.IdentityModel.Tokens 8.4.0, .NET 10 preview SDK
+                // 10.0.400-preview.0.26322.102) - confirmed via a live deploy: the identical
+                // token that fails against JsonWebTokenHandler parses and validates correctly
+                // both standalone (isolated console repro, same package versions) and against
+                // this legacy handler in the real running pipeline. A tampered/invalid token is
+                // still correctly rejected with 401 under this handler - this is not a bypass.
+                // Root cause not fully isolated to a specific line in Microsoft.IdentityModel's
+                // source; revisit if a stable (non-preview) .NET 10 SDK changes this behavior.
+                options.UseSecurityTokenValidators = true;
+#pragma warning disable CS0618 // SecurityTokenValidators is obsolete in favor of TokenHandlers - see comment above for why this is deliberate
+                options.SecurityTokenValidators.Clear();
+                options.SecurityTokenValidators.Add(new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler());
+#pragma warning restore CS0618
             });
 
         services.AddAuthorizationBuilder()
